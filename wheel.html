@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Колесо фортуны</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Inter:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #0f0f0f;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    overflow: hidden;
+  }
+
+  h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    margin-bottom: 4px;
+    text-align: center;
+  }
+
+  .sub {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 32px;
+    text-align: center;
+  }
+
+  .wheel-wrap {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin-bottom: 32px;
+  }
+
+  canvas {
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px #1f1f1f, 0 0 40px rgba(255,180,50,0.15);
+  }
+
+  .pointer {
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 12px solid transparent;
+    border-right: 12px solid transparent;
+    border-top: 26px solid #FFB432;
+    filter: drop-shadow(0 2px 6px rgba(255,180,50,0.5));
+    z-index: 10;
+  }
+
+  .center-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 28px;
+    height: 28px;
+    background: #0f0f0f;
+    border-radius: 50%;
+    border: 3px solid #2a2a2a;
+    z-index: 10;
+  }
+
+  #spin-btn {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 16px 48px;
+    background: #FFB432;
+    color: #0f0f0f;
+    border: none;
+    border-radius: 100px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+    box-shadow: 0 4px 20px rgba(255,180,50,0.35);
+  }
+
+  #spin-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 28px rgba(255,180,50,0.5);
+  }
+
+  #spin-btn:active:not(:disabled) { transform: scale(0.97); }
+  #spin-btn:disabled { opacity: 0.35; cursor: default; }
+
+  #result {
+    margin-top: 28px;
+    text-align: center;
+    min-height: 64px;
+  }
+
+  #result .discount {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 36px;
+    font-weight: 900;
+    color: #FFB432;
+  }
+
+  #result .promo-label {
+    font-size: 12px;
+    color: #666;
+    margin-top: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #result .promo-code {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    margin-top: 4px;
+    color: #fff;
+    background: #1a1a1a;
+    display: inline-block;
+    padding: 8px 20px;
+    border-radius: 10px;
+    border: 1px solid #2a2a2a;
+  }
+
+  .confetti { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; }
+</style>
+</head>
+<body>
+
+<h1>Колесо фортуны</h1>
+<p class="sub">Крути и получи скидку!</p>
+
+<div class="wheel-wrap">
+  <div class="pointer"></div>
+  <canvas id="wheel" width="280" height="280"></canvas>
+  <div class="center-dot"></div>
+</div>
+
+<button id="spin-btn">КРУТИТЬ</button>
+
+<div id="result"></div>
+
+<canvas class="confetti" id="confetti"></canvas>
+
+<script>
+  // Инициализация Telegram Web App
+  const tg = window.Telegram?.WebApp;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+  }
+
+  const segments = [
+    { label: '5%',  discount: 5,  promo: 'LUCKY5',  color: '#1a3a5c', accent: '#378ADD' },
+    { label: '7%',  discount: 7,  promo: 'LUCKY7',  color: '#0d3326', accent: '#1D9E75' },
+    { label: '10%', discount: 10, promo: 'LUCKY10', color: '#3d1a08', accent: '#D85A30' },
+    { label: '5%',  discount: 5,  promo: 'LUCKY5',  color: '#2a1a4a', accent: '#7F77DD' },
+    { label: '7%',  discount: 7,  promo: 'LUCKY7',  color: '#3a2800', accent: '#BA7517' },
+    { label: '10%', discount: 10, promo: 'LUCKY10', color: '#3d0d1e', accent: '#D4537E' },
+    { label: '5%',  discount: 5,  promo: 'LUCKY5',  color: '#1a3a5c', accent: '#378ADD' },
+    { label: '7%',  discount: 7,  promo: 'LUCKY7',  color: '#0d3326', accent: '#1D9E75' },
+  ];
+
+  const n = segments.length;
+  const arc = (2 * Math.PI) / n;
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  let currentAngle = -Math.PI / 2;
+  let spinning = false;
+
+  function drawWheel(angle) {
+    const cx = 140, cy = 140, r = 136;
+    ctx.clearRect(0, 0, 280, 280);
+    for (let i = 0; i < n; i++) {
+      const start = angle + i * arc;
+      const end = start + arc;
+      const seg = segments[i];
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, start, end);
+      ctx.closePath();
+      ctx.fillStyle = seg.color;
+      ctx.fill();
+      ctx.strokeStyle = '#0f0f0f';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // accent arc
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 8, start + 0.04, end - 0.04);
+      ctx.strokeStyle = seg.accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // label
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + arc / 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 18px Unbounded, sans-serif';
+      ctx.fillText(seg.label, r - 18, 7);
+      ctx.restore();
+    }
+  }
+
+  drawWheel(currentAngle);
+
+  // Confetti
+  function launchConfetti() {
+    const c = document.getElementById('confetti');
+    const cx = c.getContext('2d');
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+    const particles = Array.from({length: 80}, () => ({
+      x: Math.random() * c.width,
+      y: -10,
+      r: 4 + Math.random() * 6,
+      color: ['#FFB432','#378ADD','#1D9E75','#D85A30','#7F77DD'][Math.floor(Math.random()*5)],
+      vx: (Math.random() - 0.5) * 4,
+      vy: 2 + Math.random() * 4,
+      rot: Math.random() * 360,
+      vrot: (Math.random() - 0.5) * 8,
+    }));
+    let frame = 0;
+    function draw() {
+      cx.clearRect(0, 0, c.width, c.height);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.vy += 0.08;
+        cx.save();
+        cx.translate(p.x, p.y);
+        cx.rotate(p.rot * Math.PI / 180);
+        cx.fillStyle = p.color;
+        cx.fillRect(-p.r/2, -p.r/2, p.r, p.r * 0.5);
+        cx.restore();
+      });
+      if (++frame < 120) requestAnimationFrame(draw);
+      else cx.clearRect(0, 0, c.width, c.height);
+    }
+    draw();
+  }
+
+  document.getElementById('spin-btn').addEventListener('click', () => {
+    if (spinning) return;
+    spinning = true;
+    document.getElementById('spin-btn').disabled = true;
+    document.getElementById('result').innerHTML = '';
+
+    const targetIdx = Math.floor(Math.random() * n);
+    const spins = 6 + Math.floor(Math.random() * 3);
+    const targetAngle = currentAngle + spins * 2 * Math.PI
+      + (2 * Math.PI - ((currentAngle + targetIdx * arc + arc / 2) % (2 * Math.PI)) - Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
+
+    const duration = 4500;
+    const start = performance.now();
+    const startAngle = currentAngle;
+
+    function ease(t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2; }
+
+    function animate(now) {
+      const t = Math.min((now - start) / duration, 1);
+      const angle = startAngle + (targetAngle - startAngle) * ease(t);
+      drawWheel(angle);
+      if (t < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        currentAngle = targetAngle % (2 * Math.PI);
+        spinning = false;
+        const seg = segments[targetIdx];
+
+        // Confetti!
+        launchConfetti();
+
+        document.getElementById('result').innerHTML = `
+          <div class="discount">Скидка ${seg.discount}%!</div>
+          <div class="promo-label">твой промокод</div>
+          <div class="promo-code">${seg.promo}</div>
+        `;
+
+        // Отправляем результат боту
+        if (tg) {
+          setTimeout(() => {
+            tg.sendData(JSON.stringify({ discount: seg.discount, promo: seg.promo }));
+          }, 2500);
+        }
+      }
+    }
+    requestAnimationFrame(animate);
+  });
+</script>
+</body>
+</html>
